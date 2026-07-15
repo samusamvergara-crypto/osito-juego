@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Laberinto del Osito</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    font-family: "Trebuchet MS", Arial, sans-serif;
+    background:
+      radial-gradient(circle at 15% 15%, rgba(255,255,255,.8) 0 7%, transparent 8%),
+      linear-gradient(135deg, #fff3b0, #bdefff 45%, #ffd1eb);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 12px;
+    color: #3f3650;
+  }
+
+  .app {
+    width: min(980px, 100%);
+    background: rgba(255,255,255,.95);
+    border: 5px solid #fff;
+    border-radius: 30px;
+    padding: 16px;
+    box-shadow: 0 18px 45px rgba(76, 50, 100, .20);
+    text-align: center;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 5vw, 3.6rem);
+    color: #7449d8;
+    text-shadow: 0 3px 0 #efe7ff;
+  }
+
+  .subtitle {
+    margin: 4px 0 12px;
+    font-size: clamp(1rem, 2.5vw, 1.25rem);
+    font-weight: 800;
+    color: #5c536b;
+  }
+
+  .topbar {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+
+  .pill {
+    background: #f4efff;
+    border: 3px solid #d9c9ff;
+    padding: 8px 14px;
+    border-radius: 18px;
+    font-weight: 900;
+    min-width: 130px;
+  }
+
+  button {
+    border: 0;
+    padding: 10px 16px;
+    border-radius: 17px;
+    font: inherit;
+    font-weight: 900;
+    color: #fff;
+    background: #ff8b5d;
+    box-shadow: 0 5px 0 #d96a42;
+    cursor: pointer;
+  }
+
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #d96a42;
+  }
+
+  .maze-shell {
+    width: min(760px, 100%);
+    margin: auto;
+    padding: 8px;
+    border-radius: 28px;
+    background: linear-gradient(145deg, #fff, #e8ddff);
+    box-shadow: inset 0 0 0 3px #d7c7ff, 0 10px 24px rgba(65, 43, 90, .14);
+  }
+
+  canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    display: block;
+    border-radius: 22px;
+    touch-action: none;
+    user-select: none;
+    background: #e8f8ff;
+  }
+
+  #message {
+    min-height: 40px;
+    margin-top: 11px;
+    font-weight: 900;
+    font-size: clamp(1.12rem, 3vw, 1.48rem);
+    color: #e05280;
+  }
+
+  .hint {
+    font-size: .95rem;
+    font-weight: 700;
+    color: #6c6476;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(62, 36, 96, .82);
+    z-index: 20;
+  }
+
+  .overlay.show { display: flex; }
+
+  .card {
+    width: min(500px, 100%);
+    background: white;
+    border-radius: 30px;
+    padding: 28px;
+    box-shadow: 0 20px 55px rgba(0,0,0,.25);
+    animation: pop .45s ease;
+  }
+
+  .big { font-size: 5rem; }
+  .card h2 {
+    margin: 4px 0;
+    font-size: 2.4rem;
+    color: #7449d8;
+  }
+  .card p {
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  @keyframes pop {
+    from { transform: scale(.72); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  .shake { animation: shake .28s ease; }
+
+  @media (max-width: 600px) {
+    .app { padding: 10px; border-radius: 22px; }
+    .maze-shell { border-radius: 20px; padding: 6px; }
+    canvas { border-radius: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="app" id="app">
+  <h1>🧸 Laberinto del Osito</h1>
+  <div class="subtitle">Arrastra el osito hasta la estrella sin tocar las paredes.</div>
+
+  <div class="topbar">
+    <div class="pill">🌟 Nivel <span id="levelText">1</span>/3</div>
+    <div class="pill">💥 Choques <span id="hitsText">0</span></div>
+    <button id="restartBtn">🔄 Reiniciar</button>
+  </div>
+
+  <div class="maze-shell" id="mazeShell">
+    <canvas id="canvas" width="760" height="760"></canvas>
+  </div>
+
+  <div id="message">Toca el osito y arrástralo hasta la meta ⭐</div>
+  <div class="hint">En dispositivos compatibles, una colisión activa la vibración.</div>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="card">
+    <div class="big" id="overlayEmoji">🎉🧸⭐</div>
+    <h2 id="overlayTitle">¡Muy bien!</h2>
+    <p id="overlayText">Completaste el nivel.</p>
+    <button id="nextBtn">➡️ Siguiente nivel</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const app = document.getElementById("app");
+const mazeShell = document.getElementById("mazeShell");
+const levelText = document.getElementById("levelText");
+const hitsText = document.getElementById("hitsText");
+const message = document.getElementById("message");
+const restartBtn = document.getElementById("restartBtn");
+const overlay = document.getElementById("overlay");
+const overlayEmoji = document.getElementById("overlayEmoji");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlayText = document.getElementById("overlayText");
+const nextBtn = document.getElementById("nextBtn");
+
+/*
+Cada nivel es un laberinto real de cuadrícula.
+1 = pared, 0 = camino.
+El osito empieza en S y la meta está en G.
+*/
+const levelMaps = [
+  [
+    "111111111",
+    "1000000G1",
+    "101111101",
+    "101000101",
+    "101010101",
+    "101010001",
+    "101011111",
+    "1S0000001",
+    "111111111"
+  ],
+  [
+    "11111111111",
+    "100000000G1",
+    "10111111101",
+    "10100000101",
+    "10101110101",
+    "10101000101",
+    "10101011101",
+    "10101010001",
+    "10100010111",
+    "1S111100001",
+    "11111111111"
+  ],
+  [
+    "1111111111111",
+    "10000000000G1",
+    "1011111111101",
+    "1010000000101",
+    "1010111110101",
+    "1010100010101",
+    "1010101010101",
+    "1010101010001",
+    "1010101011101",
+    "1010001000001",
+    "1011111110101",
+    "1S00000000101",
+    "1111111111111"
+  ]
+];
+
+let currentLevel = 0;
+let hits = 0;
+let dragging = false;
+let grid = [];
+let rows = 0;
+let cols = 0;
+let cell = 0;
+let start = {r:0,c:0};
+let goal = {r:0,c:0};
+let bear = {x:0,y:0,r:20};
+let lastSafe = {x:0,y:0};
+let flashFrames = 0;
+let lastCollisionAt = 0;
+
+function parseLevel() {
+  grid = levelMaps[currentLevel].map(row => row.split(""));
+  rows = grid.length;
+  cols = grid[0].length;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] === "S") {
+        start = {r,c};
+        grid[r][c] = "0";
+      }
+      if (grid[r][c] === "G") {
+        goal = {r,c};
+        grid[r][c] = "0";
+      }
+    }
+  }
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const size = Math.max(300, Math.floor(rect.width));
+  if (canvas.width !== size || canvas.height !== size) {
+    canvas.width = size;
+    canvas.height = size;
+  }
+  loadLevel(false);
+}
+
+function cellCenter(r,c) {
+  return {
+    x: c * cell + cell / 2,
+    y: r * cell + cell / 2
+  };
+}
+
+function loadLevel(resetHits = true) {
+  parseLevel();
+  cell = canvas.width / cols;
+
+  const s = cellCenter(start.r, start.c);
+  bear.r = cell * 0.27;
+  bear.x = s.x;
+  bear.y = s.y;
+  lastSafe = {x: bear.x, y: bear.y};
+
+  if (resetHits) {
+    hits = 0;
+    hitsText.textContent = "0";
+  }
+
+  levelText.textContent = currentLevel + 1;
+  overlay.classList.remove("show");
+  message.textContent = "Toca el osito y arrástralo hasta la meta ⭐";
+  draw();
+}
+
+function circleHitsWall(x, y, radius) {
+  const minC = Math.max(0, Math.floor((x - radius) / cell));
+  const maxC = Math.min(cols - 1, Math.floor((x + radius) / cell));
+  const minR = Math.max(0, Math.floor((y - radius) / cell));
+  const maxR = Math.min(rows - 1, Math.floor((y + radius) / cell));
+
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (grid[r][c] !== "1") continue;
+
+      const rx = c * cell;
+      const ry = r * cell;
+      const closestX = Math.max(rx, Math.min(x, rx + cell));
+      const closestY = Math.max(ry, Math.min(y, ry + cell));
+      const dx = x - closestX;
+      const dy = y - closestY;
+
+      if (dx * dx + dy * dy < radius * radius) return true;
+    }
+  }
+  return false;
+}
+
+function vibrateCollision() {
+  if ("vibrate" in navigator) {
+    navigator.vibrate([90, 35, 90]);
+  }
+}
+
+function collide() {
+  const now = Date.now();
+  if (now - lastCollisionAt < 220) return;
+  lastCollisionAt = now;
+
+  hits++;
+  hitsText.textContent = hits;
+  bear.x = lastSafe.x;
+  bear.y = lastSafe.y;
+  flashFrames = 10;
+
+  vibrateCollision();
+  message.textContent = "💥 ¡Ups! Tocaste una pared.";
+  mazeShell.classList.remove("shake");
+  void mazeShell.offsetWidth;
+  mazeShell.classList.add("shake");
+  draw();
+}
+
+function getPointer(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * canvas.width / rect.width,
+    y: (e.clientY - rect.top) * canvas.height / rect.height
+  };
+}
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const p = getPointer(e);
+  if (Math.hypot(p.x - bear.x, p.y - bear.y) <= bear.r * 1.8) {
+    dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+    message.textContent = "🧸 ¡Muy bien! Lleva al osito hasta la estrella.";
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  e.preventDefault();
+  const p = getPointer(e);
+
+  if (circleHitsWall(p.x, p.y, bear.r)) {
+    collide();
+    return;
+  }
+
+  bear.x = p.x;
+  bear.y = p.y;
+  lastSafe = {x: p.x, y: p.y};
+  message.textContent = "🌈 ¡Sigue adelante!";
+  draw();
+  checkGoal();
+});
+
+canvas.addEventListener("pointerup", () => dragging = false);
+canvas.addEventListener("pointercancel", () => dragging = false);
+
+function checkGoal() {
+  const g = cellCenter(goal.r, goal.c);
+  if (Math.hypot(bear.x - g.x, bear.y - g.y) < cell * 0.38) {
+    dragging = false;
+    showSuccess();
+  }
+}
+
+function showSuccess() {
+  if (currentLevel < levelMaps.length - 1) {
+    overlayEmoji.textContent = "🎉🧸⭐";
+    overlayTitle.textContent = "¡Nivel completado!";
+    overlayText.textContent = "El osito llegó a la meta. ¡Excelente trabajo!";
+    nextBtn.textContent = "➡️ Siguiente nivel";
+  } else {
+    overlayEmoji.textContent = "🏆🌟🧸";
+    overlayTitle.textContent = "¡Ganaste!";
+    overlayText.textContent = "Completaste los 3 laberintos.";
+    nextBtn.textContent = "🎮 Jugar otra vez";
+  }
+  overlay.classList.add("show");
+}
+
+restartBtn.addEventListener("click", () => loadLevel(true));
+
+nextBtn.addEventListener("click", () => {
+  currentLevel = (currentLevel + 1) % levelMaps.length;
+  loadLevel(true);
+});
+
+function roundedRect(x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
+}
+
+function drawBackground() {
+  const g = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+  g.addColorStop(0, "#dff8ff");
+  g.addColorStop(1, "#f4edff");
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // decorative clouds / dots
+  ctx.globalAlpha = .22;
+  ctx.fillStyle = "#ffffff";
+  for (let i = 0; i < 18; i++) {
+    const x = (i * 97) % canvas.width;
+    const y = (i * 61) % canvas.height;
+    ctx.beginPath();
+    ctx.arc(x, y, 8 + (i % 4) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawMaze() {
+  // Camino
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * cell;
+      const y = r * cell;
+
+      if (grid[r][c] === "1") {
+        const grad = ctx.createLinearGradient(x,y,x+cell,y+cell);
+        grad.addColorStop(0, flashFrames > 0 ? "#ff8f8f" : "#7cc58f");
+        grad.addColorStop(1, flashFrames > 0 ? "#e76d6d" : "#4f9f72");
+        ctx.fillStyle = grad;
+        roundedRect(x+1, y+1, cell-2, cell-2, cell*.15);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255,255,255,.20)";
+        roundedRect(x+cell*.12, y+cell*.10, cell*.76, cell*.18, cell*.08);
+        ctx.fill();
+      } else {
+        const grad = ctx.createLinearGradient(x,y,x,y+cell);
+        grad.addColorStop(0, "#fff9d9");
+        grad.addColorStop(1, "#ffeeb2");
+        ctx.fillStyle = grad;
+        ctx.fillRect(x,y,cell,cell);
+
+        ctx.strokeStyle = "rgba(227,190,90,.18)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x,y,cell,cell);
+      }
+    }
+  }
+}
+
+function drawGoal() {
+  const g = cellCenter(goal.r, goal.c);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(g.x, g.y, cell*.34, 0, Math.PI*2);
+  ctx.fillStyle = "rgba(255, 214, 67, .28)";
+  ctx.fill();
+
+  ctx.font = `${cell*.72}px Arial`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("⭐", g.x, g.y);
+  ctx.restore();
+}
+
+function drawStart() {
+  const s = cellCenter(start.r, start.c);
+  ctx.save();
+  ctx.font = `900 ${Math.max(11, cell*.18)}px Arial`;
+  ctx.fillStyle = "#5a4d68";
+  ctx.textAlign = "center";
+  ctx.fillText("INICIO", s.x, s.y + cell*.38);
+  ctx.restore();
+}
+
+function drawBear() {
+  ctx.save();
+
+  // sombra
+  ctx.beginPath();
+  ctx.ellipse(bear.x, bear.y + bear.r*.95, bear.r*.85, bear.r*.28, 0, 0, Math.PI*2);
+  ctx.fillStyle = "rgba(60,40,70,.18)";
+  ctx.fill();
+
+  // osito
+  ctx.font = `${bear.r*2.15}px Arial`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("🧸", bear.x, bear.y);
+
+  ctx.restore();
+}
+
+function draw() {
+  drawBackground();
+  drawMaze();
+  drawStart();
+  drawGoal();
+  drawBear();
+
+  if (flashFrames > 0) {
+    flashFrames--;
+    requestAnimationFrame(draw);
+  }
+}
+
+window.addEventListener("resize", resize);
+requestAnimationFrame(resize);
+</script>
+
+</body>
+</html>
